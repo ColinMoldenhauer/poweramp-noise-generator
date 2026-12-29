@@ -3,7 +3,7 @@
 An Android document provider that shows white, pink and brown noise as audio tracks.
 The WAV data is generated on demand, so no audio files are stored.
 
-The track length is set in the app (rescan in Poweramp afterwards):
+In the app you choose which colours appear and set a length for each (rescan in Poweramp afterwards):
 
 - **00:00:00 (default):** endless, fed through a pipe for as long as Poweramp keeps it open. No seeking.
 - **Up to 6:45:47:** behaves like a seekable file of that length.

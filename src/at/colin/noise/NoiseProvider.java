@@ -28,6 +28,7 @@ public class NoiseProvider extends DocumentsProvider {
     private static final String[] TITLES = {"White noise", "Pink noise", "Brown noise"};
     static final String PREFS = "settings";
     static final String KEY_SECONDS = "seconds";
+    static final String KEY_ENABLED = "enabled";
     static final String KEY_CHANGED = "changed";
     private static final String[] ROOT_COLUMNS = {
             Root.COLUMN_ROOT_ID, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_TITLE,
@@ -77,7 +78,9 @@ public class NoiseProvider extends DocumentsProvider {
     public Cursor queryChildDocuments(String parent, String[] projection, String sortOrder) {
         MatrixCursor c = new MatrixCursor(projection != null ? projection : COLUMNS);
         if (ROOT.equals(parent)) {
-            for (int i = 0; i < FILES.length; i++) addTrack(c, i);
+            for (int i = 0; i < FILES.length; i++) {
+                if (enabled(getContext(), i)) addTrack(c, i);
+            }
         }
         return c;
     }
@@ -89,9 +92,15 @@ public class NoiseProvider extends DocumentsProvider {
         return false;
     }
 
-    static int seconds(Context context) {
-        int saved = context.getSharedPreferences(PREFS, 0).getInt(KEY_SECONDS, Noise.DEFAULT_SECONDS);
-        return Math.min(saved, Noise.MAX_SECONDS);
+    static boolean enabled(Context context, int color) {
+        return context.getSharedPreferences(PREFS, 0).getBoolean(KEY_ENABLED + color, true);
+    }
+
+    static int seconds(Context context, int color) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        // KEY_SECONDS alone is the single length stored by version 1.5
+        int fallback = prefs.getInt(KEY_SECONDS, Noise.DEFAULT_SECONDS);
+        return Math.min(prefs.getInt(KEY_SECONDS + color, fallback), Noise.MAX_SECONDS);
     }
 
     /** Changes on app updates and length changes, so that a rescan updates the tracks. */
@@ -107,7 +116,7 @@ public class NoiseProvider extends DocumentsProvider {
     }
 
     private void addTrack(MatrixCursor c, int i) {
-        int seconds = seconds(getContext());
+        int seconds = seconds(getContext(), i);
         MatrixCursor.RowBuilder r = c.newRow();
         r.add(Document.COLUMN_DOCUMENT_ID, FILES[i]);
         r.add(Document.COLUMN_DISPLAY_NAME, TITLES[i] + ".wav");   // shown if Poweramp lists file names
@@ -171,7 +180,7 @@ public class NoiseProvider extends DocumentsProvider {
             throws FileNotFoundException {
         if (!"r".equals(mode)) throw new FileNotFoundException("read only");
         final int color = track(documentId);
-        final int seconds = seconds(getContext());
+        final int seconds = seconds(getContext(), color);
         if (seconds == 0) return openStream(color);
         final long size = Noise.size(seconds);   // stays fixed while this file is open
         final HandlerThread thread = new HandlerThread("noise");
