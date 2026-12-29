@@ -1,5 +1,10 @@
 # Noise generator for Poweramp
 
+<p>
+  <img src="docs/poweramp.png" width="300" alt="Noise tracks with cover art in Poweramp">
+  <img src="docs/app.png" width="300" alt="Track list in the Noise generator app">
+</p>
+
 An Android document provider that shows noise as audio tracks: white, pink and brown,
 optionally blue, violet, grey and green, plus your own (tilt and frequency range).
 White, pink and brown never repeat; the others are seamless 24 s loops.
