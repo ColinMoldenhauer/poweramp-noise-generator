@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
 
         TextView label = new TextView(this);
         label.setTextSize(18);
-        label.setText("Length of the file tracks (up to " + time(Noise.MAX_SECONDS) + ")");
+        label.setText("Track length (00:00:00 = endless, maximum " + time(Noise.MAX_SECONDS) + ")");
         layout.addView(label);
 
         int current = NoiseProvider.seconds(this);
@@ -45,25 +45,23 @@ public class MainActivity extends Activity {
                 minutes.clearFocus();
                 seconds.clearFocus();
                 int total = hours.getValue() * 3600 + minutes.getValue() * 60 + seconds.getValue();
-                if (total < 1 || total > Noise.MAX_SECONDS) {
-                    toast("Choose between 0:00:01 and " + time(Noise.MAX_SECONDS));
+                if (total > Noise.MAX_SECONDS) {
+                    toast("The maximum is " + time(Noise.MAX_SECONDS));
                     return;
                 }
                 getSharedPreferences(NoiseProvider.PREFS, 0).edit()
                         .putInt(NoiseProvider.KEY_SECONDS, total)
                         .putLong(NoiseProvider.KEY_CHANGED, System.currentTimeMillis())
                         .apply();
-                toast("Saved " + time(total) + ". Now rescan in Poweramp.");
+                toast("Saved: " + (total == 0 ? "endless" : time(total)) + ". Now rescan in Poweramp.");
             }
         });
         layout.addView(save);
 
-        section(layout, "Stream tracks (endless)",
-                "No separate setup and no stream URL needed. \"White noise (stream)\", "
-                + "\"Pink noise (stream)\" and \"Brown noise (stream)\" are in the same folder "
-                + "as the file tracks. If they are missing, run a full rescan in Poweramp.\n\n"
-                + "They play until you stop them. Seeking is not possible, and the length set "
-                + "above does not apply.");
+        section(layout, "Endless or fixed length",
+                "At 00:00:00 the noise plays until you stop it, without seeking. With any other "
+                + "length, each track behaves like a file: you can seek, and Poweramp moves on "
+                + "when it ends.");
         section(layout, "Setup in Poweramp",
                 "Settings > Library > Music Folders > Add Folder or Storage, then pick "
                 + "\"Noise generator\" in the side menu and tap \"Use this folder\".");

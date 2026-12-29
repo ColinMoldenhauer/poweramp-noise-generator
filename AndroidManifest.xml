@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="at.colin.noise" android:versionCode="5" android:versionName="1.4">
+    package="at.colin.noise" android:versionCode="6" android:versionName="1.5">
     <application android:icon="@mipmap/ic_launcher" android:label="Noise generator" android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

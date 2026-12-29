@@ -6,7 +6,7 @@ package at.colin.noise;
  */
 final class Noise {
     static final int RATE = 44100;
-    static final int DEFAULT_SECONDS = 6 * 3600;
+    static final int DEFAULT_SECONDS = 0;             // 0 = endless
     // longest file below 2^31 bytes, the limit for readers treating WAV sizes as signed: 6:45:47
     static final int MAX_SECONDS = (Integer.MAX_VALUE - 44) / (RATE * 2);
     static final int WHITE = 0, PINK = 1, BROWN = 2;
