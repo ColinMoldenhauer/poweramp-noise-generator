@@ -1,7 +1,6 @@
 package at.colin.noise;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
@@ -24,12 +23,6 @@ import java.io.OutputStream;
 
 public class NoiseProvider extends DocumentsProvider {
     private static final String ROOT = "root";
-    private static final String[] FILES = {"white.wav", "pink.wav", "brown.wav"};
-    private static final String[] TITLES = {"White noise", "Pink noise", "Brown noise"};
-    static final String PREFS = "settings";
-    static final String KEY_SECONDS = "seconds";
-    static final String KEY_ENABLED = "enabled";
-    static final String KEY_CHANGED = "changed";
     private static final String[] ROOT_COLUMNS = {
             Root.COLUMN_ROOT_ID, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_TITLE,
             Root.COLUMN_ICON, Root.COLUMN_FLAGS
@@ -69,7 +62,7 @@ public class NoiseProvider extends DocumentsProvider {
             r.add(Document.COLUMN_FLAGS, 0);
             r.add(Document.COLUMN_LAST_MODIFIED, modified());
         } else {
-            addTrack(c, color(documentId));
+            addTrack(c, track(documentId), position(documentId));
         }
         return c;
     }
@@ -78,8 +71,10 @@ public class NoiseProvider extends DocumentsProvider {
     public Cursor queryChildDocuments(String parent, String[] projection, String sortOrder) {
         MatrixCursor c = new MatrixCursor(projection != null ? projection : COLUMNS);
         if (ROOT.equals(parent)) {
-            for (int i = 0; i < FILES.length; i++) {
-                if (enabled(getContext(), i)) addTrack(c, i);
+            int position = 0;
+            for (Track t : Track.all(getContext())) {
+                position++;
+                if (t.enabled(getContext())) addTrack(c, t, position);
             }
         }
         return c;
@@ -87,20 +82,7 @@ public class NoiseProvider extends DocumentsProvider {
 
     @Override
     public boolean isChildDocument(String parent, String documentId) {
-        if (!ROOT.equals(parent)) return false;
-        for (String f : FILES) if (f.equals(documentId)) return true;
-        return false;
-    }
-
-    static boolean enabled(Context context, int color) {
-        return context.getSharedPreferences(PREFS, 0).getBoolean(KEY_ENABLED + color, true);
-    }
-
-    static int seconds(Context context, int color) {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
-        // KEY_SECONDS alone is the single length stored by version 1.5
-        int fallback = prefs.getInt(KEY_SECONDS, Noise.DEFAULT_SECONDS);
-        return Math.min(prefs.getInt(KEY_SECONDS + color, fallback), Noise.MAX_SECONDS);
+        return ROOT.equals(parent) && position(documentId) > 0;
     }
 
     /** Changes on app updates and length changes, so that a rescan updates the tracks. */
@@ -112,41 +94,53 @@ public class NoiseProvider extends DocumentsProvider {
         } catch (PackageManager.NameNotFoundException ignored) {
             // cannot happen for our own package
         }
-        return Math.max(updated, getContext().getSharedPreferences(PREFS, 0).getLong(KEY_CHANGED, 0));
+        return Math.max(updated, Track.prefs(getContext()).getLong(Track.KEY_CHANGED, 0));
     }
 
-    private void addTrack(MatrixCursor c, int i) {
-        int seconds = seconds(getContext(), i);
+    private void addTrack(MatrixCursor c, Track t, int position) {
+        int seconds = t.seconds(getContext());
         MatrixCursor.RowBuilder r = c.newRow();
-        r.add(Document.COLUMN_DOCUMENT_ID, FILES[i]);
-        r.add(Document.COLUMN_DISPLAY_NAME, TITLES[i] + ".wav");   // shown if Poweramp lists file names
+        r.add(Document.COLUMN_DOCUMENT_ID, t.id + ".wav");
+        r.add(Document.COLUMN_DISPLAY_NAME, t.name.replace('/', '-') + ".wav");
         r.add(Document.COLUMN_MIME_TYPE, "audio/x-wav");
         // an endless track gets a nominal size, as in Poweramp's example for streams
         r.add(Document.COLUMN_SIZE, Noise.size(seconds > 0 ? seconds : Noise.MAX_SECONDS));
         r.add(Document.COLUMN_FLAGS, Document.FLAG_SUPPORTS_THUMBNAIL);
         r.add(Document.COLUMN_LAST_MODIFIED, modified());
-        r.add("title", TITLES[i]);
+        r.add("title", t.name);
         r.add("duration", seconds * 1000L);   // 0 = endless stream
         r.add("artist", "Noise generator");
         r.add("album", "Noise");
-        r.add("track", i + 1);
+        r.add("track", position);
         r.add("track_wave", new byte[0]);   // empty = don't read the whole file to draw a waveform
     }
 
-    private static int track(String documentId) throws FileNotFoundException {
-        for (int i = 0; i < FILES.length; i++) if (FILES[i].equals(documentId)) return i;
+    /** 1-based position among all noises, 0 if there is no such document. */
+    private int position(String documentId) {
+        int position = 0;
+        for (Track t : Track.all(getContext())) {
+            position++;
+            if ((t.id + ".wav").equals(documentId)) return position;
+        }
+        return 0;
+    }
+
+    private Track track(String documentId) throws FileNotFoundException {
+        for (Track t : Track.all(getContext())) {
+            if ((t.id + ".wav").equals(documentId)) return t;
+        }
         throw new FileNotFoundException(documentId);
     }
 
     /** A pipe fed by a thread, which ends as soon as the reader closes the other end. */
-    private static ParcelFileDescriptor openStream(final int color) throws FileNotFoundException {
+    private static ParcelFileDescriptor openStream(final Noise.Source source) throws FileNotFoundException {
         try {
             final ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             new Thread("noise-stream") {
                 @Override
                 public void run() {
                     try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) {
-                        Noise.stream(color, out);
+                        Noise.stream(source, out);
                     } catch (IOException closedByReader) {
                         // normal end of playback
                     }
@@ -161,8 +155,8 @@ public class NoiseProvider extends DocumentsProvider {
     @Override
     public AssetFileDescriptor openDocumentThumbnail(String documentId, Point sizeHint,
             CancellationSignal signal) throws FileNotFoundException {
-        // white.wav -> assets/white.png
-        String art = FILES[track(documentId)].replace(".wav", ".png");
+        Track t = track(documentId);
+        String art = (t.custom ? "custom" : t.id) + ".png";
         try {
             return getContext().getAssets().openFd(art);
         } catch (IOException e) {
@@ -170,18 +164,14 @@ public class NoiseProvider extends DocumentsProvider {
         }
     }
 
-    private static int color(String documentId) throws FileNotFoundException {
-        for (int i = 0; i < FILES.length; i++) if (FILES[i].equals(documentId)) return i;
-        throw new FileNotFoundException(documentId);
-    }
-
     @Override
     public ParcelFileDescriptor openDocument(String documentId, String mode, CancellationSignal signal)
             throws FileNotFoundException {
         if (!"r".equals(mode)) throw new FileNotFoundException("read only");
-        final int color = track(documentId);
-        final int seconds = seconds(getContext(), color);
-        if (seconds == 0) return openStream(color);
+        Track t = track(documentId);
+        final Noise.Source source = t.source();
+        final int seconds = t.seconds(getContext());
+        if (seconds == 0) return openStream(source);
         final long size = Noise.size(seconds);   // stays fixed while this file is open
         final HandlerThread thread = new HandlerThread("noise");
         thread.start();
@@ -194,7 +184,7 @@ public class NoiseProvider extends DocumentsProvider {
 
                 @Override
                 public int onRead(long offset, int length, byte[] data) {
-                    return Noise.read(color, size, offset, length, data);
+                    return Noise.read(source, size, offset, length, data);
                 }
 
                 @Override

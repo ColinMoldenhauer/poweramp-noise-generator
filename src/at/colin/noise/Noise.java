@@ -5,6 +5,21 @@ package at.colin.noise;
  * so any byte range can be produced on demand and seeking is consistent.
  */
 final class Noise {
+    /** Sample at any position, so that files are seekable. */
+    interface Source {
+        short sample(long n);
+    }
+
+    /** The endless, non-repeating generators: WHITE, PINK or BROWN. */
+    static Source basic(final int color) {
+        return new Source() {
+            @Override
+            public short sample(long n) {
+                return Noise.sample(color, n);
+            }
+        };
+    }
+
     static final int RATE = 44100;
     static final int DEFAULT_SECONDS = 0;             // 0 = endless
     // longest file below 2^31 bytes, the limit for readers treating WAV sizes as signed: 6:45:47
@@ -56,12 +71,12 @@ final class Noise {
     }
 
     /** Writes an endless WAV stream until the reader closes its end. */
-    static void stream(int color, java.io.OutputStream out) throws java.io.IOException {
+    static void stream(Source source, java.io.OutputStream out) throws java.io.IOException {
         out.write(header(-1));
         byte[] buf = new byte[8192];
         for (long n = 0; ; ) {
             for (int i = 0; i < buf.length; i += 2, n++) {
-                short s = sample(color, n);
+                short s = source.sample(n);
                 buf[i] = (byte) s;
                 buf[i + 1] = (byte) (s >> 8);
             }
@@ -70,7 +85,7 @@ final class Noise {
     }
 
     /** Fills out[0..] with up to len bytes starting at position pos of a file of the given size. */
-    static int read(int color, long size, long pos, int len, byte[] out) {
+    static int read(Source source, long size, long pos, int len, byte[] out) {
         if (pos >= size) return 0;
         int count = (int) Math.min(len, size - pos);
         byte[] header = header(size - 44);
@@ -84,7 +99,7 @@ final class Noise {
             }
             long n = (p - 44) >> 1;
             if (n != cached) {
-                s = sample(color, n);
+                s = source.sample(n);
                 cached = n;
             }
             out[i] = (byte) (((p - 44) & 1) == 0 ? s : s >> 8);
