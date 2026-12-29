@@ -6,12 +6,13 @@ package at.colin.noise;
  */
 final class Noise {
     static final int RATE = 44100;
-    static final int DEFAULT_MINUTES = 360;
-    static final int MAX_MINUTES = 400;               // keeps the file below 2 GB
+    static final int DEFAULT_SECONDS = 6 * 3600;
+    // longest file below 2^31 bytes, the limit for readers treating WAV sizes as signed: 6:45:47
+    static final int MAX_SECONDS = (Integer.MAX_VALUE - 44) / (RATE * 2);
     static final int WHITE = 0, PINK = 1, BROWN = 2;
 
-    static long size(int minutes) {
-        return 44 + (long) RATE * 2 * 60 * minutes;
+    static long size(int seconds) {
+        return 44 + (long) RATE * 2 * seconds;
     }
 
     /** WAV header; dataLength -1 writes the largest possible sizes, for endless streams. */

@@ -1,5 +1,7 @@
 package at.colin.noise;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.graphics.Point;
@@ -25,7 +27,7 @@ public class NoiseProvider extends DocumentsProvider {
     private static final String[] TITLES = {"White noise", "Pink noise", "Brown noise"};
     private static final long MODIFIED = 1798675200000L;   // bump to make Poweramp rescan
     static final String PREFS = "settings";
-    static final String KEY_MINUTES = "minutes";
+    static final String KEY_SECONDS = "seconds";
     static final String KEY_CHANGED = "changed";
     // track indices: 0..2 are files, 3..5 the same colours as endless streams
     private static final String STREAM_SUFFIX = "-stream.wav";
@@ -94,8 +96,11 @@ public class NoiseProvider extends DocumentsProvider {
         return i < FILES.length ? FILES[i] : FILES[i - FILES.length].replace(".wav", STREAM_SUFFIX);
     }
 
-    private int minutes() {
-        return getContext().getSharedPreferences(PREFS, 0).getInt(KEY_MINUTES, Noise.DEFAULT_MINUTES);
+    static int seconds(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        // version 1.2 stored whole minutes
+        int fallback = prefs.getInt("minutes", Noise.DEFAULT_SECONDS / 60) * 60;
+        return Math.min(prefs.getInt(KEY_SECONDS, fallback), Noise.MAX_SECONDS);
     }
 
     /** Changes when the length is changed, so that a rescan updates the tracks. */
@@ -110,11 +115,11 @@ public class NoiseProvider extends DocumentsProvider {
         r.add(Document.COLUMN_DOCUMENT_ID, name(i));
         r.add(Document.COLUMN_DISPLAY_NAME, name(i));
         r.add(Document.COLUMN_MIME_TYPE, "audio/x-wav");
-        r.add(Document.COLUMN_SIZE, stream ? null : Noise.size(minutes()));
+        r.add(Document.COLUMN_SIZE, stream ? null : Noise.size(seconds(getContext())));
         r.add(Document.COLUMN_FLAGS, Document.FLAG_SUPPORTS_THUMBNAIL);
         r.add(Document.COLUMN_LAST_MODIFIED, modified());
         r.add("title", stream ? TITLES[color] + " (stream)" : TITLES[color]);
-        r.add("duration", stream ? 0L : minutes() * 60_000L);   // 0 = stream
+        r.add("duration", stream ? 0L : seconds(getContext()) * 1000L);   // 0 = stream
         r.add("artist", "Noise generator");
         r.add("album", "Noise");
         r.add("track", i + 1);
@@ -170,7 +175,7 @@ public class NoiseProvider extends DocumentsProvider {
         final int track = track(documentId);
         final int color = track % FILES.length;
         if (track >= FILES.length) return openStream(color);
-        final long size = Noise.size(minutes());   // stays fixed while this file is open
+        final long size = Noise.size(seconds(getContext()));   // stays fixed while this file is open
         final HandlerThread thread = new HandlerThread("noise");
         thread.start();
         try {
