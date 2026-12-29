@@ -1,9 +1,16 @@
 package at.colin.noise;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -27,11 +34,16 @@ import java.util.Random;
 public class CoverActivity extends Activity {
     static final String EXTRA_ID = "id";
     private static final int PICK_IMAGE = 1;
+    private static final int ASK_MICROPHONE = 2;
+    private static final int RATE = 44100;
+    private static final int MAX_SECONDS = 4;
     private static final int[] SWATCHES = {0xFFECEFF4, 0xFFE8799C, 0xFF6F4E37, 0xFF4272C4,
             0xFF7A58A8, 0xFF80868F, 0xFF4C8C66, 0xFF232936, 0xFF000000, 0xFFC0392B,
             0xFFE67E22, 0xFFF1C40F};
 
     private Track track;
+    private volatile boolean recording;
+    private AlertDialog recordingDialog;
     private ImageView preview;
     private Spinner spinner;
     private Button shuffle;
@@ -115,6 +127,7 @@ public class CoverActivity extends Activity {
             add(labels, spoken ? "Spoken \"" + word + "\"" : "Trace: " + word, name);
         }
         add(labels, "Random", Cover.RANDOM);
+        add(labels, "My voice", Cover.VOICE);
         spinner = new Spinner(this);
         ArrayAdapter<String> adapter =
                 new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
@@ -126,6 +139,11 @@ public class CoverActivity extends Activity {
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 if (position == selected()) return;      // also fires when first shown
                 String value = values.get(position);
+                if (Cover.VOICE.equals(value) && Cover.voice(CoverActivity.this, track) == null) {
+                    spinner.setSelection(selected());     // stays until something is recorded
+                    record();
+                    return;
+                }
                 if (Cover.RANDOM.equals(value)) value += new Random().nextLong();
                 Cover.setWaveform(CoverActivity.this, track, value);
                 update();
@@ -144,6 +162,12 @@ public class CoverActivity extends Activity {
             }
         });
         layout.addView(shuffle);
+        layout.addView(button("Record your voice", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                record();
+            }
+        }));
 
         addHeading(layout, "Background image");
         layout.addView(button("Choose image", new View.OnClickListener() {
@@ -189,6 +213,84 @@ public class CoverActivity extends Activity {
             Toast.makeText(this, "Could not use this image", Toast.LENGTH_LONG).show();
         }
         update();
+    }
+
+    /** Asks for the microphone if needed, then records until Done or for a few seconds. */
+    private void record() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, ASK_MICROPHONE);
+            return;
+        }
+        if (recording) return;
+        final AudioRecord recorder;
+        try {
+            int minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT);
+            recorder = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, Math.max(minimum, 8192));
+            recorder.startRecording();
+        } catch (RuntimeException e) {
+            toast("Could not use the microphone");
+            return;
+        }
+        recording = true;
+        recordingDialog = new AlertDialog.Builder(this)
+                .setTitle("Recording")
+                .setMessage("Say something, e.g. \"" + track.name + "\" (up to " + MAX_SECONDS + " s).")
+                .setPositiveButton("Done", null)
+                .setOnDismissListener(new DialogInterface.OnDismissListener() {
+                    @Override
+                    public void onDismiss(DialogInterface dialog) {
+                        recording = false;
+                    }
+                })
+                .show();
+
+        new Thread("voice") {
+            @Override
+            public void run() {
+                final short[] audio = new short[RATE * MAX_SECONDS];
+                int count = 0;
+                while (recording && count < audio.length) {
+                    int n = recorder.read(audio, count, Math.min(2048, audio.length - count));
+                    if (n <= 0) break;
+                    count += n;
+                }
+                recorder.release();
+                final int length = count;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        recording = false;
+                        if (isDestroyed()) return;
+                        recordingDialog.dismiss();
+                        if (Cover.setVoice(CoverActivity.this, track, audio, length)) {
+                            spinner.setSelection(selected());
+                            update();
+                        } else {
+                            toast("I heard nothing, try again");
+                        }
+                    }
+                });
+            }
+        }.start();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (request != ASK_MICROPHONE) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) record();
+        else toast("Recording needs the microphone permission");
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        recording = false;                            // never record in the background
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     private void add(List<String> labels, String label, String value) {

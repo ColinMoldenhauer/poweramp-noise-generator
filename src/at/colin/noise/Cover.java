@@ -28,6 +28,7 @@ final class Cover {
     static final int SIZE = 600;
     static final String NONE = "none";
     static final String RANDOM = "random:";
+    static final String VOICE = "voice";
 
     private static final String[] NAMES =
             {"white", "pink", "brown", "blue", "violet", "grey", "green", "custom"};
@@ -106,7 +107,7 @@ final class Cover {
 
     static void reset(Context context, Track t) {
         image(context, t).delete();
-        Track.save(Track.prefs(context).edit().remove("cover_bg" + t.key).remove("cover_wave" + t.key));
+        Track.save(Track.prefs(context).edit().remove("cover_bg" + t.key).remove("cover_wave" + t.key).remove("cover_voice" + t.key));
     }
 
     /** Stores a centre crop of the picked picture as the background. */
@@ -166,7 +167,9 @@ final class Cover {
         String waveform = waveform(context, t);
         if (NONE.equals(waveform)) return bitmap;
         float[] values;
-        if (waveform != null && waveform.startsWith(RANDOM)) {
+        if (VOICE.equals(waveform)) {
+            values = voice(context, t);
+        } else if (waveform != null && waveform.startsWith(RANDOM)) {
             values = random(Long.parseLong(waveform.substring(RANDOM.length())));
         } else {
             values = presets(context).get(waveform != null ? waveform : defaultName(t));
@@ -199,6 +202,49 @@ final class Cover {
         paint.setStrokeWidth(5);
         canvas.drawPath(path, paint);
         return bitmap;
+    }
+
+    /** The recorded outline, or null if nothing was recorded. */
+    static float[] voice(Context context, Track t) {
+        String stored = Track.prefs(context).getString("cover_voice" + t.key, null);
+        if (stored == null) return null;
+        String[] parts = stored.split(" ");
+        float[] values = new float[parts.length];
+        for (int i = 0; i < parts.length; i++) values[i] = Float.parseFloat(parts[i]);
+        return values;
+    }
+
+    /**
+     * Reduces a recording to its outline (alternating maxima and minima), with silence trimmed,
+     * and uses it as the waveform. Only the outline is stored, not the audio.
+     *
+     * @return false if the recording was (nearly) silent
+     */
+    static boolean setVoice(Context context, Track t, short[] audio, int length) {
+        int peak = 0;
+        for (int i = 0; i < length; i++) peak = Math.max(peak, Math.abs(audio[i]));
+        if (peak < 1000) return false;
+        int from = 0, to = length;
+        while (Math.abs(audio[from]) < peak / 20) from++;
+        while (Math.abs(audio[to - 1]) < peak / 20) to--;
+        int bins = 110;
+        if (to - from < bins) return false;
+
+        StringBuilder values = new StringBuilder();
+        for (int b = 0; b < bins; b++) {
+            int start = from + (int) ((long) (to - from) * b / bins);
+            int end = from + (int) ((long) (to - from) * (b + 1) / bins);
+            int max = audio[start], min = audio[start];
+            for (int i = start; i < end; i++) {
+                max = Math.max(max, audio[i]);
+                min = Math.min(min, audio[i]);
+            }
+            values.append(max / (float) peak).append(' ').append(min / (float) peak).append(' ');
+        }
+        Track.save(Track.prefs(context).edit()
+                .putString("cover_voice" + t.key, values.toString().trim())
+                .putString("cover_wave" + t.key, VOICE));
+        return true;
     }
 
     /** A random trace, anywhere between jagged and smooth. */

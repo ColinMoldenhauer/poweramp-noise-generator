@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="at.colin.noise" android:versionCode="9" android:versionName="1.8">
+    package="at.colin.noise" android:versionCode="10" android:versionName="1.9">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <application android:icon="@mipmap/ic_launcher" android:label="Noise generator" android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

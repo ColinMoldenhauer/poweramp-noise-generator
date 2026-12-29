@@ -11,6 +11,8 @@ White, pink and brown never repeat; the others are seamless 24 s loops.
 The WAV data is generated on demand, so no audio files are stored.
 
 Tap a noise's picture in the app to change its cover (colour, waveform or your own image).
+You can also record your voice as the waveform; the microphone is only used while recording, and
+only the drawn outline is stored.
 
 In the app you choose which colours appear and set a length for each (rescan in Poweramp afterwards):
 
