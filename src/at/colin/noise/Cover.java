@@ -6,11 +6,14 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
+import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.media.ExifInterface;
 import android.net.Uri;
+import android.view.View;
+import android.view.ViewOutlineProvider;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -38,6 +41,17 @@ final class Cover {
             0xFFF5EEFF, 0xFFF8F9FB, 0xFFECFAF1, 0xFFFFFFFF};
 
     private static Map<String, float[]> presets;
+
+    /** Rounds the corners of a view showing a cover; only for display, not the art itself. */
+    static void roundCorners(View view) {
+        view.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline outline) {
+                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), v.getWidth() * 0.18f);
+            }
+        });
+        view.setClipToOutline(true);
+    }
 
     /** Name of the built-in look that belongs to a noise. */
     static String defaultName(Track t) {

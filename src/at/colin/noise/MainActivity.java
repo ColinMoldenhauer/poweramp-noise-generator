@@ -93,6 +93,7 @@ public class MainActivity extends Activity {
                         .putExtra(CoverActivity.EXTRA_ID, t.id), 1);
             }
         });
+        Cover.roundCorners(cover);
         row.addView(cover, new LinearLayout.LayoutParams(120, 120));
 
         CheckBox box = new CheckBox(this);

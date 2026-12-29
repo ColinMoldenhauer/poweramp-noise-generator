@@ -70,6 +70,7 @@ public class CoverActivity extends Activity {
         int side = Math.min(getResources().getDisplayMetrics().widthPixels * 2 / 3, Cover.SIZE);
         LinearLayout.LayoutParams square = new LinearLayout.LayoutParams(side, side);
         square.gravity = Gravity.CENTER_HORIZONTAL;
+        Cover.roundCorners(preview);
         layout.addView(preview, square);
 
         addHeading(layout, "Background colour");
