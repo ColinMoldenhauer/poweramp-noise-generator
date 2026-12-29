@@ -1,12 +1,14 @@
 package at.colin.noise;
 
 import android.app.Activity;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -56,11 +58,34 @@ public class MainActivity extends Activity {
         });
         layout.addView(save);
 
-        TextView help = new TextView(this);
-        help.setText("\nSetup in Poweramp: Settings > Library > Music Folders > Add Folder or Storage, "
-                + "then pick \"Noise generator\" in the side menu and tap \"Use this folder\".");
-        layout.addView(help);
-        setContentView(layout);
+        section(layout, "Stream tracks (endless)",
+                "No separate setup and no stream URL needed. \"White noise (stream)\", "
+                + "\"Pink noise (stream)\" and \"Brown noise (stream)\" are in the same folder "
+                + "as the file tracks. If they are missing, run a full rescan in Poweramp.\n\n"
+                + "They play until you stop them. Seeking is not possible, and the length set "
+                + "above does not apply.");
+        section(layout, "Setup in Poweramp",
+                "Settings > Library > Music Folders > Add Folder or Storage, then pick "
+                + "\"Noise generator\" in the side menu and tap \"Use this folder\".");
+
+        // scrolls on small screens and in landscape
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(layout);
+        setContentView(scroll);
+    }
+
+    private void section(LinearLayout layout, String title, String body) {
+        TextView heading = new TextView(this);
+        heading.setTextSize(18);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setText(title);
+        heading.setPadding(0, 48, 0, 8);
+        layout.addView(heading);
+
+        TextView text = new TextView(this);
+        text.setTextSize(16);
+        text.setText(body);
+        layout.addView(text);
     }
 
     /** Adds a wheel for 0..max with two-digit labels, followed by its unit. */
