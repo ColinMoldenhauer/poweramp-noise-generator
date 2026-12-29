@@ -89,6 +89,11 @@ public class NoiseProvider extends DocumentsProvider {
         return false;
     }
 
+    static int seconds(Context context) {
+        int saved = context.getSharedPreferences(PREFS, 0).getInt(KEY_SECONDS, Noise.DEFAULT_SECONDS);
+        return Math.min(saved, Noise.MAX_SECONDS);
+    }
+
     /** Changes on app updates and length changes, so that a rescan updates the tracks. */
     private long modified() {
         long updated = 0;
