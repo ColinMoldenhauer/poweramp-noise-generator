@@ -2,7 +2,7 @@
 
 <p>
   <img src="docs/poweramp.png" width="300" alt="Noise tracks with cover art in Poweramp">
-  <img src="docs/app.png" width="300" alt="Track list in the Noise generator app">
+  <img src="docs/app-tracks.png" width="300" alt="Track list in the Noise generator app">
 </p>
 
 An Android document provider that shows noise as audio tracks: white, pink and brown,
