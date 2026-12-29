@@ -5,6 +5,8 @@ optionally blue, violet, grey and green, plus your own (tilt and frequency range
 White, pink and brown never repeat; the others are seamless 24 s loops.
 The WAV data is generated on demand, so no audio files are stored.
 
+Tap a noise's picture in the app to change its cover (colour, waveform or your own image).
+
 In the app you choose which colours appear and set a length for each (rescan in Poweramp afterwards):
 
 - **00:00:00 (default):** endless, fed through a pipe for as long as Poweramp keeps it open. No seeking.

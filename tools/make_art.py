@@ -1,4 +1,7 @@
-"""Renders the cover art into assets/ (needs numpy and Pillow)."""
+"""Renders the cover art and waveform presets into assets/ (needs numpy, Pillow and espeak-ng)."""
+import subprocess
+import tempfile
+import wave
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
@@ -26,9 +29,28 @@ covers = {                      # background, trace, spectral exponent
     "green": ((76, 140, 102), (236, 250, 241), 1.5),
     "custom": ((35, 41, 54), (255, 255, 255), 1.2),
 }
+def spoken(word):
+    """Min/max outline of a synthesised voice saying the word."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = f"{tmp}/word.wav"
+        subprocess.run(["espeak-ng", "-v", "en", "-s", "120", "-w", path, word], check=True)
+        with wave.open(path) as w:
+            x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(float)
+    loud = np.flatnonzero(np.abs(x) > 0.02 * np.abs(x).max())
+    x = x[loud[0]:loud[-1] + 1]
+    points = np.array([v for part in np.array_split(x, N // 2) for v in (part.max(), part.min())])
+    return points / np.abs(points).max()
+
+traces = {}
 for name, (bg, fg, exponent) in covers.items():
+    traces[name] = noise(exponent)
     img = Image.new("RGB", (S * SS, S * SS), bg)
     xs = np.linspace(60, S - 60, N) * SS
-    ys = (S / 2 + 170 * noise(exponent)) * SS
+    ys = (S / 2 + 170 * traces[name]) * SS
     ImageDraw.Draw(img).line(list(zip(xs, ys)), fill=fg, width=5 * SS, joint="curve")
     img.resize((S, S), Image.LANCZOS).save(OUT / f"{name}.png", optimize=True)
+
+for name in covers:
+    traces[f"spoken-{name}"] = spoken("noise" if name == "custom" else name)
+(OUT / "traces.txt").write_text(
+    "".join(f"{name} " + " ".join(f"{v:.3f}" for v in trace) + "\n" for name, trace in traces.items()))

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.graphics.Point;
 import android.database.MatrixCursor;
 import android.os.CancellationSignal;
@@ -17,7 +18,9 @@ import android.provider.DocumentsContract.Root;
 import android.provider.DocumentsProvider;
 import android.util.Log;
 
+import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
@@ -156,9 +159,18 @@ public class NoiseProvider extends DocumentsProvider {
     public AssetFileDescriptor openDocumentThumbnail(String documentId, Point sizeHint,
             CancellationSignal signal) throws FileNotFoundException {
         Track t = track(documentId);
-        String art = (t.custom ? "custom" : t.id) + ".png";
         try {
-            return getContext().getAssets().openFd(art);
+            if (!Cover.customised(getContext(), t)) {
+                return getContext().getAssets().openFd(Cover.defaultName(t) + ".png");
+            }
+            File file = File.createTempFile("cover", ".png", getContext().getCacheDir());
+            try (OutputStream out = new FileOutputStream(file)) {
+                Cover.render(getContext(), t, Cover.SIZE).compress(Bitmap.CompressFormat.PNG, 100, out);
+            }
+            ParcelFileDescriptor fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+            long length = file.length();
+            file.delete();                         // the open descriptor stays readable
+            return new AssetFileDescriptor(fd, 0, length);
         } catch (IOException e) {
             throw new FileNotFoundException(e.toString());
         }

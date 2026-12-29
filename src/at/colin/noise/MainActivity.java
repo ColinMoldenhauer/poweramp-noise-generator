@@ -3,6 +3,7 @@ package at.colin.noise;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -11,6 +12,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
 import android.widget.ScrollView;
@@ -33,7 +35,7 @@ public class MainActivity extends Activity {
         layout.setPadding(48, 48, 48, 48);
 
         section(layout, "Tracks", "Tick the noises to show in Poweramp and tap a length to "
-                + "change it. Changes are saved at once; rescan in Poweramp afterwards.");
+                + "change it, or a picture to edit the cover. Changes are saved at once; rescan in Poweramp afterwards.");
         for (Track t : Track.all(this)) addRow(layout, t);
 
         Button add = new Button(this);
@@ -65,6 +67,11 @@ public class MainActivity extends Activity {
         });
     }
 
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        refresh();                                  // a cover may have changed
+    }
+
     /** Redraws after a custom noise changed, keeping the scroll position. */
     private void refresh() {
         View content = ((android.view.ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
@@ -75,6 +82,18 @@ public class MainActivity extends Activity {
     private void addRow(LinearLayout layout, final Track t) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView cover = new ImageView(this);
+        cover.setImageBitmap(Cover.render(this, t, 120));
+        cover.setContentDescription("Edit cover of " + t.name);
+        cover.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivityForResult(new Intent(MainActivity.this, CoverActivity.class)
+                        .putExtra(CoverActivity.EXTRA_ID, t.id), 1);
+            }
+        });
+        row.addView(cover, new LinearLayout.LayoutParams(120, 120));
 
         CheckBox box = new CheckBox(this);
         box.setText(t.name);
@@ -188,6 +207,7 @@ public class MainActivity extends Activity {
             builder.setNeutralButton("Delete", new DialogInterface.OnClickListener() {
                 @Override
                 public void onClick(DialogInterface dialog, int which) {
+                    Cover.reset(MainActivity.this, existing);
                     Track.store(MainActivity.this, existing, true);
                     refresh();
                 }
