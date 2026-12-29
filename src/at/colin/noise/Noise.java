@@ -6,18 +6,21 @@ package at.colin.noise;
  */
 final class Noise {
     static final int RATE = 44100;
-    static final int HOURS = 6;                       // keeps the file below 2 GB
-    static final long DATA = (long) RATE * 2 * 3600 * HOURS;
-    static final long SIZE = 44 + DATA;
+    static final int DEFAULT_MINUTES = 360;
+    static final int MAX_MINUTES = 400;               // keeps the file below 2 GB
     static final int WHITE = 0, PINK = 1, BROWN = 2;
 
-    private static final byte[] HEADER = header();
+    static long size(int minutes) {
+        return 44 + (long) RATE * 2 * 60 * minutes;
+    }
 
-    private static byte[] header() {
+    /** WAV header; dataLength -1 writes the largest possible sizes, for endless streams. */
+    static byte[] header(long dataLength) {
         java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        b.put("RIFF".getBytes()).putInt((int) (SIZE - 8)).put("WAVEfmt ".getBytes());
+        b.put("RIFF".getBytes()).putInt(dataLength < 0 ? -1 : (int) (dataLength + 36));
+        b.put("WAVEfmt ".getBytes());
         b.putInt(16).putShort((short) 1).putShort((short) 1).putInt(RATE).putInt(RATE * 2);
-        b.putShort((short) 2).putShort((short) 16).put("data".getBytes()).putInt((int) DATA);
+        b.putShort((short) 2).putShort((short) 16).put("data".getBytes()).putInt((int) dataLength);
         return b.array();
     }
 
@@ -51,16 +54,31 @@ final class Noise {
         return (short) Math.max(-32768, Math.min(32767, Math.round(v)));
     }
 
-    /** Fills out[0..] with up to len bytes starting at file position pos; returns the count. */
-    static int read(int color, long pos, int len, byte[] out) {
-        if (pos >= SIZE) return 0;
-        int count = (int) Math.min(len, SIZE - pos);
+    /** Writes an endless WAV stream until the reader closes its end. */
+    static void stream(int color, java.io.OutputStream out) throws java.io.IOException {
+        out.write(header(-1));
+        byte[] buf = new byte[8192];
+        for (long n = 0; ; ) {
+            for (int i = 0; i < buf.length; i += 2, n++) {
+                short s = sample(color, n);
+                buf[i] = (byte) s;
+                buf[i + 1] = (byte) (s >> 8);
+            }
+            out.write(buf);
+        }
+    }
+
+    /** Fills out[0..] with up to len bytes starting at position pos of a file of the given size. */
+    static int read(int color, long size, long pos, int len, byte[] out) {
+        if (pos >= size) return 0;
+        int count = (int) Math.min(len, size - pos);
+        byte[] header = header(size - 44);
         long cached = -1;
         short s = 0;
         for (int i = 0; i < count; i++) {
             long p = pos + i;
             if (p < 44) {
-                out[i] = HEADER[(int) p];
+                out[i] = header[(int) p];
                 continue;
             }
             long n = (p - 44) >> 1;
